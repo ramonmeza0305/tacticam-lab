@@ -1,0 +1,6 @@
+{
+  "name": "TactiCam Lab",
+  "description": "Plataforma técnica de análisis deportivo en vivo y grabado para voleibol y fútbol: zonas de calor, trayectorias, fases ofensivas/defensivas y detección de dorsales.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

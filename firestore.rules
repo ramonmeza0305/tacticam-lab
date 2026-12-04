@@ -1,0 +1,192 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Validation blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredSport', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'preferredSport', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.preferredSport is string
+        && data.preferredSport.size() <= 20
+        && data.preferredSport in ['volleyball', 'football']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: AnalysisSession
+    function isValidAnalysisSession(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'sport', 'source', 'cameraAngle',
+          'durationSec', 'attackPct', 'defensePct', 'summary',
+          'jerseyNumbers', 'events', 'trajectories', 'heatPoints',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'sport', 'source', 'cameraAngle',
+          'durationSec', 'attackPct', 'defensePct', 'summary',
+          'jerseyNumbers', 'events', 'trajectories', 'heatPoints', 'periods',
+          'courtCalibration', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == sessionId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.sport is string
+        && data.sport.size() <= 20
+        && data.sport in ['volleyball', 'football']
+        && data.source is string
+        && data.source.size() <= 20
+        && data.source in ['live', 'recorded']
+        && data.cameraAngle is string
+        && data.cameraAngle.size() <= 20
+        && data.cameraAngle in ['sideline', 'baseline', 'overhead']
+        && data.durationSec is number
+        && data.durationSec >= 0
+        && data.durationSec <= 86400
+        && data.attackPct is number
+        && data.attackPct >= 0
+        && data.attackPct <= 100
+        && data.defensePct is number
+        && data.defensePct >= 0
+        && data.defensePct <= 100
+        && data.summary is string
+        && data.summary.size() <= 2500
+        && data.jerseyNumbers is list
+        && data.jerseyNumbers.size() <= 40
+        && (data.jerseyNumbers.size() == 0 || (data.jerseyNumbers[0] is string && data.jerseyNumbers[0].size() <= 12))
+        && data.events is list
+        && data.events.size() <= 240
+        && (data.events.size() == 0 || data.events[0] is map)
+        && data.trajectories is list
+        && data.trajectories.size() <= 500
+        && (data.trajectories.size() == 0 || data.trajectories[0] is map)
+        && data.heatPoints is list
+        && data.heatPoints.size() <= 800
+        && (data.heatPoints.size() == 0 || data.heatPoints[0] is map)
+        && (!('periods' in data) || (data.periods is list && data.periods.size() <= 12 && (data.periods.size() == 0 || data.periods[0] is map)))
+        && (!('courtCalibration' in data) || (
+          data.courtCalibration is map
+          && data.courtCalibration.keys().hasAll(['mode', 'confidence', 'topLeft', 'topRight', 'bottomRight', 'bottomLeft', 'netTop', 'netBottom'])
+          && data.courtCalibration.keys().hasOnly(['mode', 'confidence', 'topLeft', 'topRight', 'bottomRight', 'bottomLeft', 'netTop', 'netBottom'])
+          && data.courtCalibration.mode is string
+          && data.courtCalibration.mode in ['auto', 'manual']
+          && data.courtCalibration.confidence is number
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection: /users/{userId}
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'preferredSport', 'updatedAt']);
+
+      allow delete: if false;
+
+      // Subcollection: /users/{userId}/sessions/{sessionId}
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidAnalysisSession(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidAnalysisSession(incoming(), userId, sessionId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'cameraAngle', 'durationSec', 'attackPct', 'defensePct',
+              'summary', 'jerseyNumbers', 'events', 'trajectories', 'heatPoints', 'periods', 'courtCalibration', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

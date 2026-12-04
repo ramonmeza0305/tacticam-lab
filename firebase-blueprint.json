@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile for TactiCam Lab cloud sync.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth user UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "User email address (private to owner)."
+        },
+        "preferredSport": {
+          "type": "string",
+          "enum": ["volleyball", "football"],
+          "maxLength": 20,
+          "description": "Default selected sport discipline."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "preferredSport", "createdAt", "updatedAt"]
+    },
+    "AnalysisSession": {
+      "title": "AnalysisSession",
+      "description": "Saved tactical sports video analysis session with heat points, trajectories, attack/defense phases, and detected jersey numbers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique session identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Session title."
+        },
+        "sport": {
+          "type": "string",
+          "enum": ["volleyball", "football"],
+          "maxLength": 20,
+          "description": "Sport discipline analyzed."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["live", "recorded"],
+          "maxLength": 20,
+          "description": "Video source type."
+        },
+        "cameraAngle": {
+          "type": "string",
+          "enum": ["sideline", "baseline", "overhead"],
+          "maxLength": 20,
+          "description": "Camera placement perspective."
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "Session duration in seconds."
+        },
+        "attackPct": {
+          "type": "number",
+          "description": "Percentage of analyzed keyframes classified as attack."
+        },
+        "defensePct": {
+          "type": "number",
+          "description": "Percentage of analyzed keyframes classified as defense."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2500,
+          "description": "AI tactical summary and coaching notes."
+        },
+        "jerseyNumbers": {
+          "type": "array",
+          "description": "List of detected jersey numbers in the session (max 40)."
+        },
+        "events": {
+          "type": "array",
+          "description": "Bounded list of analyzed keyframe events (max 240)."
+        },
+        "trajectories": {
+          "type": "array",
+          "description": "Bounded list of trajectory segments (max 500)."
+        },
+        "heatPoints": {
+          "type": "array",
+          "description": "Bounded list of normalized heat zone points (max 800)."
+        },
+        "periods": {
+          "type": "array",
+          "description": "Optional list of set or match half start markers (max 12)."
+        },
+        "courtCalibration": {
+          "type": "object",
+          "description": "Optional camera perspective calibration polygon (4 court corners + net line endpoints)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "sport",
+        "source",
+        "cameraAngle",
+        "durationSec",
+        "attackPct",
+        "defensePct",
+        "summary",
+        "jerseyNumbers",
+        "events",
+        "trajectories",
+        "heatPoints",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile document accessible only by its owner."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AnalysisSession" },
+      "description": "User-owned sports video analysis sessions containing tactical events, heat points, trajectories, and detected jersey numbers."
+    }
+  }
+}
